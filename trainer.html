@@ -80,7 +80,9 @@ label { font-size: 13px; color: var(--muted); }
 button { font: inherit; color: var(--fg); cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.tabs .tab { grid-column: span 2; }
+.tabs .tab:nth-child(n+4) { grid-column: span 3; }
 .tab { font-size: 15px; font-weight: 600; padding: 10px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); text-wrap: balance; }
 .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
@@ -120,6 +122,9 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
 .act.go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .mode-call .act.go { background: var(--call); border-color: var(--call); color: var(--call-ink); }
 .act.wide { grid-column: 1 / -1; }
+.acts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.act.c { background: var(--call); border-color: var(--call); color: var(--call-ink); }
+.act.r { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
 .fb { border-radius: 8px; padding: 12px; background: var(--surface2); display: flex; flex-direction: column; gap: 4px; }
 .fb strong { font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.1; }
@@ -132,6 +137,12 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
 .cell { aspect-ratio: 1; min-width: 0; border-radius: 3px; background: var(--off); background: color-mix(in srgb, var(--on) calc(var(--f, 0) * 100%), var(--off)); color: var(--muted); font-size: clamp(7px, 2.35vw, 11px); font-weight: 500; letter-spacing: -0.02em; display: flex; align-items: center; justify-content: center; }
 .cell.hi { color: var(--ink); font-weight: 600; }
 .cell.me { outline: 2px solid var(--fg); outline-offset: 0; position: relative; z-index: 1; }
+.cell.k3 { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.cell.kc { background: var(--call); color: var(--call-ink); font-weight: 600; }
+.cell.kx3 { background: linear-gradient(135deg, var(--accent) 50%, var(--call) 50%); color: var(--accent-ink); font-weight: 600; }
+.cell.kxf { background: linear-gradient(135deg, var(--call) 50%, var(--off) 50%); color: var(--call-ink); font-weight: 600; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
 
 .pile { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: flex-end; }
 .stk { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 62px; }
@@ -168,6 +179,8 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
   </header>
 
   <div class="tabs" role="tablist" aria-label="Practice mode">
+    <button class="tab" role="tab" type="button" data-mode="open">Open or fold</button>
+    <button class="tab" role="tab" type="button" data-mode="raise">Vs a raise</button>
     <button class="tab" role="tab" type="button" data-mode="shove">Shove or fold</button>
     <button class="tab" role="tab" type="button" data-mode="call">Call or fold</button>
     <button class="tab" role="tab" type="button" data-mode="chips">Count chips</button>
@@ -183,7 +196,7 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
       <div class="row" id="set-table" role="group" aria-labelledby="lab-table"></div>
     </div>
     <div class="field">
-      <label for="set-zone">Stack size to practise</label>
+      <label for="set-zone">Stack size to practise (shove and call drills)</label>
       <select id="set-zone">
         <option value="all">All, 3 to 20 payments</option>
         <option value="short">Short, 3 to 10 payments</option>
@@ -202,6 +215,7 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
       <li>A hand the chart plays between about 25% and 75% of the time counts as a close call. Either answer is marked correct.</li>
       <li>Hands near the edge of a range come up more often, since those are the ones worth learning.</li>
       <li>Only the first caller is modelled and payouts are ignored. Real opponents are looser or tighter than a chart.</li>
+      <li>The open and re-raise drills use common rules of thumb for 8-handed play with deep stacks (40 big blinds or more). They are not solver output, so treat them as a starting point and adjust to your table.</li>
     </ul>
   </details>
 </main>
@@ -227,22 +241,22 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
   var ROLE_TXT = { BB: 'You are in the big blind.', SB: 'You are in the small blind.', OTH: 'You are in a middle seat with no blind posted.' };
 
   function blank() { return { n: 0, c: 0, r: [] }; }
-  var S = { mode: 'shove', table: 8, zone: 'all', showM: true, legend: true };
-  var ST = { shove: blank(), call: blank(), chips: blank(), streak: 0, best: 0, miss: [] };
+  var S = { mode: 'open', table: 8, zone: 'all', showM: true, legend: true };
+  var ST = { open: blank(), raise: blank(), shove: blank(), call: blank(), chips: blank(), streak: 0, best: 0, miss: [] };
   var cur = null, answered = false, resetArmed = false;
 
   try {
     var sv = JSON.parse(localStorage.getItem('apl-trainer-v1') || '{}');
     if (sv.S) { for (var k in S) { if (k in sv.S) S[k] = sv.S[k]; } }
     if (sv.ST) {
-      ['shove', 'call', 'chips'].forEach(function (m) {
+      ['open', 'raise', 'shove', 'call', 'chips'].forEach(function (m) {
         if (sv.ST[m] && Array.isArray(sv.ST[m].r)) ST[m] = { n: +sv.ST[m].n || 0, c: +sv.ST[m].c || 0, r: sv.ST[m].r.slice(-20) };
       });
       ST.streak = +sv.ST.streak || 0; ST.best = +sv.ST.best || 0;
       ST.miss = Array.isArray(sv.ST.miss) ? sv.ST.miss.slice(-8) : [];
     }
   } catch (e) {}
-  if (['shove', 'call', 'chips'].indexOf(S.mode) < 0) S.mode = 'shove';
+  if (['open', 'raise', 'shove', 'call', 'chips'].indexOf(S.mode) < 0) S.mode = 'open';
   if (!(S.table >= 5 && S.table <= 8)) S.table = 8;
   if (!ZONES[S.zone]) S.zone = 'all';
   S.showM = !!S.showM; S.legend = !!S.legend;
@@ -363,6 +377,205 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
     el.innerHTML = h;
   }
 
+  /* ---------- early game: open or fold, and facing a raise ---------- */
+  var RK = 'AKQJT98765432';
+  function setHand(arr, h, l, suited, val) {
+    var a = RK.indexOf(h), b = RK.indexOf(l);
+    arr[a === b ? a * 13 + a : (suited ? a * 13 + b : b * 13 + a)] = val;
+  }
+  function addTok(arr, tok, val) {
+    var m;
+    if ((m = /^([AKQJT2-9])\1\+$/.exec(tok))) { for (var i = RK.indexOf(m[1]); i >= 0; i--) arr[i * 14] = val; return; }
+    if ((m = /^([AKQJT2-9])\1-([AKQJT2-9])\2$/.exec(tok))) { for (var i2 = RK.indexOf(m[1]); i2 <= RK.indexOf(m[2]); i2++) arr[i2 * 14] = val; return; }
+    if ((m = /^([AKQJT2-9])\1$/.exec(tok))) { arr[RK.indexOf(m[1]) * 14] = val; return; }
+    if ((m = /^([AKQJT2-9])([AKQJT2-9])([so])\+$/.exec(tok))) { for (var j = RK.indexOf(m[2]); j > RK.indexOf(m[1]); j--) setHand(arr, m[1], RK[j], m[3] === 's', val); return; }
+    if ((m = /^([AKQJT2-9])([AKQJT2-9])([so])$/.exec(tok))) { setHand(arr, m[1], m[2], m[3] === 's', val); return; }
+  }
+  function parseRange(txt, arr, val) { txt.split(/\s+/).forEach(function (t) { if (t) addTok(arr, t, val); }); return arr; }
+  function emptyArr() { var a = []; for (var i = 0; i < 169; i++) a.push(0); return a; }
+
+  // Opening ranges by players still to act behind you (8-handed, deep, no antes). Rules of thumb.
+  var OPEN_TXT = {
+    7: '55+ A9s+ KTs+ QTs+ JTs T9s AJo+ KQo',
+    6: '44+ A9s+ A5s KTs+ QTs+ JTs T9s 98s AJo+ KQo',
+    5: '33+ A8s+ A5s A4s K9s+ Q9s+ J9s+ T9s 98s 87s ATo+ KJo+',
+    4: '22+ A2s+ K8s+ Q9s+ J9s+ T8s+ 98s 87s 76s 65s ATo+ KJo+ QJo',
+    3: '22+ A2s+ K5s+ Q8s+ J8s+ T8s+ 97s 86s 75s 98s 87s 76s 65s 54s A9o+ KTo+ QTo+ JTo',
+    2: '22+ A2s+ K2s+ Q4s+ J6s+ T6s+ 96s+ 85s+ 74s+ 64s+ 53s+ 43s A4o+ K8o+ Q9o+ J9o+ T9o 98o',
+    1: '22+ A2s+ K3s+ Q6s+ J7s+ T7s+ 96s+ 86s+ 75s+ 65s 54s A5o+ K9o+ Q9o+ J9o+ T9o'
+  };
+  // On the button facing one raise, by where the raiser sits. 1 call, 2 re-raise, 3 re-raise or call, 4 call or fold.
+  var FACE_BTN = {
+    early:  { three: 'QQ+ AKs AKo', mix3: 'JJ AQs', call: 'TT-77 AJs KQs QJs JTs T9s', mixf: '66-22 ATs KJs AQo 98s' },
+    middle: { three: 'QQ+ AKs AKo AQs', mix3: 'JJ TT AQo', call: '99-77 ATs AJs KQs KJs QJs JTs T9s 98s', mixf: '66-22 A9s KTs QTs 87s 76s KQo' },
+    late:   { three: 'JJ+ AQs+ AKo', mix3: 'TT AQo KQs A5s A4s', call: '99-22 AJs ATs A9s KJs KTs QJs QTs JTs J9s T9s T8s 98s 87s 76s 65s AJo KQo', mixf: 'A8s A7s A6s A3s A2s K9s Q9s 54s 97s 86s ATo KJo QJo' }
+  };
+  var FACE = {
+    btn: FACE_BTN,
+    // In position but not on the button (players still to act behind you, so tighter than the button).
+    ip: {
+      early:  { three: 'QQ+ AKs AKo', mix3: 'JJ AQs', call: 'TT-88 AJs KQs', mixf: '77-55 ATs QJs JTs' },
+      middle: { three: 'QQ+ AKs AKo AQs', mix3: 'JJ TT AQo', call: '99-77 AJs ATs KQs QJs JTs', mixf: '66-44 KJs T9s 98s' }
+    },
+    // Small blind: out of position, so mostly re-raise or fold, with little flat calling.
+    sb: {
+      early:  { three: 'QQ+ AKs AKo', mix3: 'JJ AQs', call: '', mixf: 'TT-88 AJs KQs' },
+      middle: { three: 'QQ+ AKs AKo AQs', mix3: 'JJ TT AQo', call: '', mixf: '99-77 AJs ATs KQs' },
+      late:   { three: 'TT+ AQs+ AKo', mix3: '99 AJs AQo KQs A5s A4s', call: '', mixf: '88-66 ATs KJs QJs JTs T9s' }
+    },
+    // Big blind: you already have one big blind in and close the action, so you defend wide.
+    bb: {
+      early:  { three: 'QQ+ AKs AKo', mix3: 'JJ AQs A5s', call: 'TT-22 A2s+ KQs KJs KTs QJs QTs JTs T9s 98s 87s 76s AQo AJo KQo', mixf: 'K9s Q9s J9s T8s 97s 65s 54s ATo KJo QJo' },
+      middle: { three: 'QQ+ AKs AKo AQs', mix3: 'JJ TT AQo A5s A4s', call: '99-22 A2s+ K9s+ Q9s+ J9s+ T9s T8s 98s 87s 76s 65s AJo ATo KQo KJo', mixf: 'K8s Q8s J8s 97s 86s 75s 54s A9o KTo QJo' },
+      late:   { three: 'TT+ AQs+ AKo', mix3: '99 88 AJs AQo KQs A5s A4s A3s', call: '77-22 A2s+ K2s+ Q6s+ J7s+ T7s+ 96s+ 86s+ 75s+ 65s 54s A9o+ KTo+ QTo+ JTo T9o', mixf: 'Q5s J6s T6s 85s 74s 64s A7o A8o K9o Q9o J9o 98o' }
+    }
+  };
+  var OPENF = {};
+  Object.keys(OPEN_TXT).forEach(function (p) { OPENF[p] = parseRange(OPEN_TXT[p], emptyArr(), 1); });
+  var FACEC = {};
+  Object.keys(FACE).forEach(function (role) {
+    FACEC[role] = {};
+    Object.keys(FACE[role]).forEach(function (k) {
+      var a = emptyArr();
+      parseRange(FACE[role][k].mixf, a, 4); parseRange(FACE[role][k].call, a, 1); parseRange(FACE[role][k].mix3, a, 3); parseRange(FACE[role][k].three, a, 2);
+      FACEC[role][k] = a;
+    });
+  });
+  var ALLOWED = [['fold'], ['call'], ['3bet'], ['3bet', 'call'], ['call', 'fold']];
+  var CODECLS = ['', 'kc', 'k3', 'kx3', 'kxf'];
+  var TIERTXT = { early: 'an early-position raiser', middle: 'a middle-position raiser', late: 'a late-position raiser' };
+  var SEATP = { BB: 'the big blind', SB: 'the small blind', BTN: 'the button', CO: 'the cutoff', HJ: 'the hijack', MP: 'a middle seat', 'UTG+1': 'UTG+1', UTG: 'under the gun' };
+
+  function genDeep() {
+    for (var t = 0; t < 50; t++) {
+      var bb = pick([200, 400, 600, 800, 1000]);
+      var stack = Math.round((40000 + Math.random() * 60000) / 500) * 500;
+      if (stack / bb >= 40) return { bb: bb, stack: stack, bbs: stack / bb };
+    }
+    return { bb: 400, stack: 50000, bbs: 125 };
+  }
+  function deepHead(s, text) {
+    return '<div class="scen">' +
+      '<div class="row2"><span class="lab">Blinds</span><b class="num">' + fmt(s.bb / 2) + ' / ' + fmt(s.bb) + '</b></div>' +
+      '<div class="row2"><span class="lab">Your stack</span><b class="num">' + fmt(s.stack) + '</b><span class="pay">' + Math.round(s.bbs) + ' big blinds</span></div>' +
+      '<p class="sit">' + text + '</p></div>';
+  }
+  function handRow(s) { return '<div class="hand">' + s.cards.map(cardHTML).join('') + '<span class="hname">' + (answered ? D.labels[s.idx] : '') + '</span></div>'; }
+  function classGrid(cls, hi) {
+    var h = '<div class="grid" role="img" aria-label="Range chart">';
+    for (var i = 0; i < 169; i++) h += '<span class="cell' + (cls[i] ? ' ' + cls[i] : '') + (i === hi ? ' me' : '') + '">' + D.labels[i] + '</span>';
+    return h + '</div>';
+  }
+  function keyHTML(items) {
+    return '<div class="key">' + items.map(function (x) { return '<span><i class="dot" style="background:' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + '</div>';
+  }
+  function earliestP(idx) { for (var p = 7; p >= 1; p--) { if (OPENF[p][idx]) return p; } return 0; }
+
+  function genOpen() {
+    var N = S.table, p = 1 + rnd(N - 1), name = seatName(p), st = genDeep(), flags = OPENF[p];
+    var idx = pickHand(flags.map(function (x) { return x ? '9' : '0'; }).join('')), inR = !!flags[idx], edge = false;
+    for (var j = 0; j < 169; j++) { if (Math.abs(D.rank[idx] - D.rank[j]) <= 2 && !!flags[j] !== inR) { edge = true; break; } }
+    return { mode: 'open', p: p, name: name, bb: st.bb, stack: st.stack, bbs: st.bbs, idx: idx, cards: handCards(idx), flags: flags, inR: inR,
+             ans: edge ? 'either' : (inR ? 'act' : 'fold'),
+             text: 'You are ' + WHERE[name] + '. ' + p + ' player' + (p > 1 ? 's are' : ' is') + ' still to act behind you. Everyone folds to you.' };
+  }
+  function renderOpen(el) {
+    var s = cur, h = deepHead(s, s.text) + handRow(s);
+    if (!answered) {
+      h += '<div class="acts"><button class="act go" type="button" data-act="act">Raise</button><button class="act" type="button" data-act="fold">Fold</button></div>';
+    } else {
+      var lab = D.labels[s.idx], where = SEATP[s.name];
+      var cls = s.ans === 'either' ? 'mid' : (s.good ? 'ok' : 'no');
+      var title = s.ans === 'either' ? 'Close call' : (s.good ? 'Correct' : 'Not quite');
+      var msg;
+      if (s.ans === 'either') msg = lab + ' is right on the edge from ' + where + '. Raising or folding are both fine.';
+      else if (s.inR) msg = lab + ' is a standard raise from ' + where + '. Make it about 2.5 to 3 big blinds.';
+      else {
+        var e = earliestP(s.idx);
+        msg = lab + ' is too weak to open from ' + where + '.' + (e > 0 ? ' You can start opening it from ' + SEATP[seatName(e)] + '.' : ' It is not in the guide from any seat.');
+      }
+      var pc = 0; s.flags.forEach(function (f, i) { if (f) pc += comboCount(i); });
+      h += '<div class="fb ' + cls + '"><strong>' + title + '</strong><p>' + msg + '</p></div>';
+      h += '<p class="note">Opening guide for ' + s.name + ': about ' + Math.round(pc / 1326 * 100) + '% of hands. A rule of thumb, not solver output. Your hand is outlined.</p>';
+      h += classGrid(s.flags.map(function (f) { return f ? 'k3' : ''; }), s.idx);
+      h += keyHTML([['var(--accent)', 'Raise'], ['var(--off)', 'Fold']]);
+      h += '<div class="acts"><button class="act go wide" type="button" data-act="next">Next hand</button></div>';
+    }
+    el.innerHTML = h;
+  }
+
+  function genFacing() {
+    var N = S.table, pr = 1 + rnd(N - 1), ph = rnd(pr);
+    var tier = pr >= 6 ? 'early' : (pr >= 4 ? 'middle' : 'late');
+    var role = ph === 0 ? 'bb' : (ph === 1 ? 'sb' : (ph === 2 ? 'btn' : 'ip'));
+    if (!FACE[role][tier]) tier = 'middle';
+    var rn = seatName(pr), hn = ph === 0 ? 'BB' : seatName(ph), st = genDeep(), size = pick([2.5, 3, 3, 4]);
+    var codes = FACEC[role][tier];
+    var idx = pickHand(codes.map(function (c) { return c > 0 ? '9' : '0'; }).join('')), code = codes[idx];
+    var where = ph === 0 ? 'You are in the big blind and already have one big blind in.' : 'You are ' + WHERE[hn] + '.';
+    var behind = ph >= 2 ? ' ' + ph + ' player' + (ph > 1 ? 's are' : ' is') + ' still to act behind you.' : (ph === 1 ? ' Only the big blind is still to act behind you.' : ' You close the action.');
+    return { mode: 'raise', pr: pr, ph: ph, role: role, hname: hn, tier: tier, rname: rn, size: size, bb: st.bb, stack: st.stack, bbs: st.bbs, idx: idx, code: code,
+             cards: handCards(idx), codes: codes, allowed: ALLOWED[code],
+             text: where + ' ' + SHOVER[rn] + ' raises to ' + fmt(Math.round(size * st.bb)) + ' (' + size + ' big blinds). Everyone else folds to the raise.' + behind };
+  }
+  function reasonFacing(s) {
+    var r = (s.idx / 13) | 0, c = s.idx % 13, pair = r === c, suited = r < c, who = TIERTXT[s.tier];
+    if (s.code === 2) return 'Re-raise for value. This hand is ahead of what ' + who + ' usually has. Make it about three times their raise, so about ' + Math.round(s.size * 3) + ' big blinds.';
+    if (s.code === 3) return 'Re-raising and calling both work. Re-raise if they tend to call, call if you want to keep the pot small.';
+    if (s.role === 'bb' && s.code === 1) return 'Call. You already have a big blind in, so the price is lower than it looks. Defend wide, but you act first after the flop.';
+    if (s.role === 'bb' && s.code === 4) return 'Close call. A good price for the big blind. Call against a loose raiser, fold against a tight one.';
+    if (s.role === 'sb' && s.code === 4) return 'Close call. The small blind is the toughest seat to call from, because you act first after the flop and the big blind is still behind you. Re-raising or folding is often cleaner.';
+    if (s.code === 1) return pair ? 'Call and try to flop a set. That happens about one flop in eight, and then you can win a big pot.'
+      : (suited ? (s.role === 'btn' || s.role === 'ip' ? 'Call. Suited hands in position make strong hands and big draws, and you act last after the flop.' : 'Call. Suited hands make strong hands and big draws.') : 'Call. This hand is strong enough to see a flop.');
+    if (s.code === 4) return 'Close call. Call if the raiser is loose and the stacks are deep, fold if they are tight or the raise is big.';
+    if (s.role === 'bb') return 'Fold. Even with a big blind already in, this hand is too weak against ' + who + '.';
+    return suited ? 'Fold. Too weak against ' + who + (s.role === 'btn' || s.role === 'ip' ? ', and calling lets players behind you re-raise.' : '.')
+      : 'Fold. Offsuit hands like this are often dominated by what a raiser holds, so you lose the most when you hit.';
+  }
+  function renderFacing(el) {
+    var s = cur, h = deepHead(s, s.text) + handRow(s);
+    if (!answered) {
+      h += '<div class="acts three"><button class="act" type="button" data-act="fold">Fold</button><button class="act c" type="button" data-act="call">Call</button><button class="act r" type="button" data-act="3bet">Re-raise</button></div>';
+    } else {
+      var mix = s.code === 3 || s.code === 4;
+      var cls = s.good ? (mix ? 'mid' : 'ok') : 'no';
+      var title = s.good ? (mix ? 'Close call' : 'Correct') : 'Not quite';
+      h += '<div class="fb ' + cls + '"><strong>' + title + '</strong><p>' + D.labels[s.idx] + ': ' + reasonFacing(s) + '</p></div>';
+      h += '<p class="note">Guide for ' + SEATP[s.hname] + ' against ' + TIERTXT[s.tier] + '. A rule of thumb, not solver output. Your hand is outlined.</p>';
+      h += classGrid(s.codes.map(function (c) { return CODECLS[c]; }), s.idx);
+      h += keyHTML([['var(--accent)', 'Re-raise'], ['var(--call)', 'Call'], ['linear-gradient(135deg, var(--accent) 50%, var(--call) 50%)', 'Either'], ['linear-gradient(135deg, var(--call) 50%, var(--off) 50%)', 'Call or fold']]);
+      h += '<div class="acts"><button class="act go wide" type="button" data-act="next">Next hand</button></div>';
+    }
+    el.innerHTML = h;
+  }
+  function genScenario() {
+    if (S.mode === 'chips') return genChips();
+    if (S.mode === 'open') return genOpen();
+    if (S.mode === 'raise') return genFacing();
+    return genDecision(S.mode);
+  }
+  function answerDecision(a) {
+    cur.good = cur.ans === 'either' || cur.ans === a;
+    answered = true;
+    var miss = null;
+    if (!cur.good) {
+      if (S.mode === 'open') {
+        miss = { t: 'Open', s: D.labels[cur.idx] + ' from ' + cur.name + ': the guide ' + (cur.inR ? 'raises' : 'folds') + ', you chose ' + (a === 'act' ? 'raise' : 'fold') + '.' };
+      } else {
+        var verb = S.mode === 'shove' ? 'shove' : 'call';
+        miss = { t: S.mode === 'shove' ? 'Shove' : 'Call',
+                 s: D.labels[cur.idx] + ', ' + cur.name + ', ' + cur.M.toFixed(1) + ' payments. Chart ' + verb + 's ' + Math.round(cur.f * 100) + '%, you chose ' + (a === 'act' ? verb : 'fold') + '.' };
+      }
+    }
+    record(S.mode, cur.good, miss); renderDrill(); renderStats();
+  }
+  function answerFacing(a) {
+    cur.good = cur.allowed.indexOf(a) >= 0;
+    answered = true;
+    record('raise', cur.good, cur.good ? null : { t: 'Vs raise', s: D.labels[cur.idx] + ' against ' + TIERTXT[cur.tier] + ': the guide says ' + cur.allowed.join(' or ') + ', you chose ' + a + '.' });
+    renderDrill(); renderStats();
+  }
+
   /* ---------- chip drill ---------- */
   function stackSVG(ch, count) {
     var shown = Math.min(count, 8), h = 22 + shown * 5 + 8, edge = ch.v === 100 ? '#8a8f94' : 'rgba(0,0,0,0.55)';
@@ -472,7 +685,10 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
   function renderDrill() {
     var el = $('#drill');
     el.className = 'card' + (S.mode === 'call' ? ' mode-call' : '');
-    if (S.mode === 'chips') renderChips(el); else renderDecision(el);
+    if (S.mode === 'chips') renderChips(el);
+    else if (S.mode === 'open') renderOpen(el);
+    else if (S.mode === 'raise') renderFacing(el);
+    else renderDecision(el);
   }
   function renderTabs() {
     var tabs = document.querySelectorAll('.tab');
@@ -492,7 +708,7 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
   }
   function newScenario() {
     answered = false;
-    cur = S.mode === 'chips' ? genChips() : genDecision(S.mode);
+    cur = genScenario();
     renderTabs(); renderDrill(); renderStats();
   }
 
@@ -505,21 +721,14 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
     var a = b.dataset.act;
     if (a === 'next') { newScenario(); return; }
     if (a === 'check') { checkChips(); return; }
-    if (a === 'act' || a === 'fold') {
-      cur.good = cur.ans === 'either' || cur.ans === a;
-      answered = true;
-      var verb = S.mode === 'shove' ? 'shove' : 'call';
-      record(S.mode, cur.good, cur.good ? null : {
-        t: S.mode === 'shove' ? 'Shove' : 'Call',
-        s: D.labels[cur.idx] + ', ' + cur.name + ', ' + cur.M.toFixed(1) + ' payments. Chart ' + verb + 's ' + Math.round(cur.f * 100) + '%, you chose ' + (a === 'act' ? verb : 'fold') + '.'
-      });
-      renderDrill(); renderStats();
+    if (a === 'act' || a === 'fold' || a === 'call' || a === '3bet') {
+      if (S.mode === 'raise') answerFacing(a); else answerDecision(a);
     }
   });
   $('#stats').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-act="reset"]'); if (!b) return;
     if (!resetArmed) { resetArmed = true; renderStats(); setTimeout(function () { resetArmed = false; renderStats(); }, 4000); return; }
-    ST = { shove: blank(), call: blank(), chips: blank(), streak: 0, best: 0, miss: [] };
+    ST = { open: blank(), raise: blank(), shove: blank(), call: blank(), chips: blank(), streak: 0, best: 0, miss: [] };
     resetArmed = false; save(); renderStats();
   });
   $('#set-table').addEventListener('click', function (ev) {

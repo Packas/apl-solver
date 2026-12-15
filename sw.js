@@ -1,5 +1,5 @@
 // Offline support. Pages are fetched fresh when online and kept for when you are not.
-var CACHE = 'apl-shove-c653b032ef';
+var CACHE = 'apl-shove-1392f76146';
 var CORE = ['./', 'index.html', 'trainer.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
